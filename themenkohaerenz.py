@@ -1,16 +1,19 @@
 
-"""Systematischer Vergleich der Themenkohaerenz.
+"""Reproduzierbare Kohärenzanalyse für das IU-Data-Analysis-Projekt.
 
-IU Data Analysis - Preprocessing-Variante C
+Vergleich von:
+- Variante A: selektiver Stopword-Filter
+- Variante B: ohne Stopword-Filter
+- Variante C: erweiterter Stopword-Filter
 
-Untersucht werden:
-- Preprocessing C: Erweiterter Stopword-Filter
+Verfahren:
 - LDA mit Bag-of-Words
 - NMF mit TF-IDF
-- Themenanzahlen 6 und 7
 
-Bewertung ueber die Gensim-Kohaerenzmetrik c_v.
-Die Ergebnisse werden separat als CSV gespeichert.
+Evaluation:
+- Gensim c_v-Themenkohärenz
+- 36 Modellkonfigurationen
+- Vergleich mit bereits gespeicherten Ergebnissen
 """
 
 from pathlib import Path
@@ -21,36 +24,40 @@ import spacy
 from gensim.corpora import Dictionary
 from gensim.models import CoherenceModel
 
-from sklearn.decomposition import (
-    LatentDirichletAllocation,
-    NMF,
-)
-
+from sklearn.decomposition import LatentDirichletAllocation, NMF
 from sklearn.feature_extraction.text import (
     CountVectorizer,
     TfidfVectorizer,
 )
 
-from preprocessing import DATENSATZ
+from preprocessing import DATENSATZ, preprocess
+from vergleich_preprocessing import preprocess_ohne_stopwoerter
 from preprocessing_variante_c import preprocess_variante_c
 
 
-# Konfiguration
-THEMENANZAHLEN = [6, 7]
-ANZAHL_TOP_WOERTER = 10
+# Allgemeine Konfiguration
 RANDOM_STATE = 42
+ANZAHL_TOP_WOERTER = 10
+
+THEMENANZAHLEN_AB = list(range(3, 11))
+THEMENANZAHLEN_C = [6, 7]
 
 PROJEKTORDNER = Path(__file__).resolve().parent
 ERGEBNISORDNER = PROJEKTORDNER / "ergebnisse"
 
 AUSGABEDATEI = (
-    ERGEBNISORDNER
-    / "themenkohaerenz_C_6-7.csv"
+    ERGEBNISORDNER / "themenkohaerenz_gesamt.csv"
 )
+
+ALTE_ERGEBNISDATEIEN = [
+    "themenkohaerenz_3-5-7-9.csv",
+    "themenkohaerenz_4-6-8-10.csv",
+    "themenkohaerenz_C_6-7.csv",
+]
 
 
 def themen_extrahieren(modell, vectorizer):
-    """Die wichtigsten Woerter jedes Themas ermitteln."""
+    """Die zehn wichtigsten Woerter jedes Themas ermitteln."""
 
     vokabular = vectorizer.get_feature_names_out()
     themen = []
@@ -60,12 +67,10 @@ def themen_extrahieren(modell, vectorizer):
             -ANZAHL_TOP_WOERTER:
         ][::-1]
 
-        themenwoerter = [
+        themen.append([
             vokabular[index]
             for index in indizes
-        ]
-
-        themen.append(themenwoerter)
+        ])
 
     return themen
 
@@ -76,7 +81,7 @@ def kohaerenz_berechnen(
     tokenlisten,
     dictionary
 ):
-    """c_v-Kohaerenz der extrahierten Themen berechnen."""
+    """Die c_v-Kohaerenz des trainierten Modells berechnen."""
 
     themen = themen_extrahieren(
         modell,
@@ -94,13 +99,12 @@ def kohaerenz_berechnen(
     return coherence_model.get_coherence()
 
 
-def variante_auswerten(name, texte):
-    """LDA und NMF fuer die gewaehlten Themenanzahlen testen."""
+def variante_auswerten(name, texte, themenanzahlen):
+    """LDA und NMF fuer eine Preprocessing-Variante auswerten."""
 
     print(f"\n{name}")
-    print("=" * 60)
+    print("=" * 65, flush=True)
 
-    # Tokenlisten fuer die Kohärenzberechnung erstellen.
     tokenlisten = [
         text.split()
         for text in texte
@@ -108,7 +112,6 @@ def variante_auswerten(name, texte):
 
     dictionary = Dictionary(tokenlisten)
 
-    # Identische Vektorisierungseinstellungen wie bisher.
     einstellungen = {
         "tokenizer": str.split,
         "token_pattern": None,
@@ -117,32 +120,27 @@ def variante_auswerten(name, texte):
         "max_df": 0.85,
     }
 
-    # Bag-of-Words fuer LDA erstellen.
+    # Bag-of-Words fuer LDA
     bow_vectorizer = CountVectorizer(
         **einstellungen
     )
-
     X_bow = bow_vectorizer.fit_transform(texte)
 
-    # TF-IDF fuer NMF erstellen.
+    # TF-IDF fuer NMF
     tfidf_vectorizer = TfidfVectorizer(
         **einstellungen
     )
-
     X_tfidf = tfidf_vectorizer.fit_transform(texte)
 
-    print(f"\nBoW-Matrix: {X_bow.shape}")
+    print(f"BoW-Matrix: {X_bow.shape}")
     print(f"TF-IDF-Matrix: {X_tfidf.shape}")
 
     ergebnisse = []
 
-    for k in THEMENANZAHLEN:
+    for k in themenanzahlen:
         print(f"\nTeste {k} Themen ...", flush=True)
 
-        # -------------------------------------
         # LDA mit Bag-of-Words
-        # -------------------------------------
-
         lda = LatentDirichletAllocation(
             n_components=k,
             random_state=RANDOM_STATE,
@@ -160,8 +158,7 @@ def variante_auswerten(name, texte):
         )
 
         print(
-            f"LDA | {k} Themen | "
-            f"c_v = {lda_score:.4f}",
+            f"LDA | {k} Themen | c_v = {lda_score:.4f}",
             flush=True
         )
 
@@ -172,10 +169,7 @@ def variante_auswerten(name, texte):
             "Kohaerenz_c_v": lda_score,
         })
 
-        # -------------------------------------
         # NMF mit TF-IDF
-        # -------------------------------------
-
         nmf = NMF(
             n_components=k,
             init="nndsvda",
@@ -193,8 +187,7 @@ def variante_auswerten(name, texte):
         )
 
         print(
-            f"NMF | {k} Themen | "
-            f"c_v = {nmf_score:.4f}",
+            f"NMF | {k} Themen | c_v = {nmf_score:.4f}",
             flush=True
         )
 
@@ -208,11 +201,81 @@ def variante_auswerten(name, texte):
     return ergebnisse
 
 
-def main():
-    # -------------------------------------
-    # 1. Datensatz laden
-    # -------------------------------------
+def gespeicherte_ergebnisse_pruefen(neue_ergebnisse):
+    """Neue Werte mit vorhandenen CSV-Ergebnissen vergleichen."""
 
+    daten = []
+
+    for dateiname in ALTE_ERGEBNISDATEIEN:
+        dateipfad = ERGEBNISORDNER / dateiname
+
+        if dateipfad.is_file():
+            daten.append(
+                pd.read_csv(dateipfad)
+            )
+        else:
+            print(
+                f"Hinweis: Vergleichsdatei fehlt: {dateiname}"
+            )
+
+    if not daten:
+        print("\nKeine bisherigen Ergebnisse zum Vergleich.")
+        return
+
+    alte_ergebnisse = pd.concat(
+        daten,
+        ignore_index=True
+    )
+
+    vergleich = alte_ergebnisse.merge(
+        neue_ergebnisse,
+        on=["Variante", "Modell", "Themenanzahl"],
+        how="left",
+        suffixes=("_alt", "_neu"),
+        validate="one_to_one"
+    )
+
+    fehlende_werte = int(
+        vergleich["Kohaerenz_c_v_neu"].isna().sum()
+    )
+
+    abweichungen = (
+        vergleich["Kohaerenz_c_v_alt"]
+        - vergleich["Kohaerenz_c_v_neu"]
+    ).abs()
+
+    print("\nREPRODUZIERBARKEITSPRUEFUNG")
+    print("=" * 65)
+
+    print(
+        f"Bisherige Vergleichswerte: {len(alte_ergebnisse)}"
+    )
+
+    print(
+        f"Nicht erneut zugeordnete Werte: {fehlende_werte}"
+    )
+
+    if fehlende_werte == 0:
+        maximale_abweichung = abweichungen.max()
+
+        print(
+            f"Maximale numerische Abweichung: "
+            f"{maximale_abweichung:.8f}"
+        )
+
+        if maximale_abweichung < 0.000001:
+            print(
+                "Ergebnis: Bisherige Werte erfolgreich "
+                "reproduziert."
+            )
+        else:
+            print(
+                "Hinweis: Numerische Abweichungen vorhanden."
+            )
+
+
+def main():
+    # 1. Daten laden
     if not DATENSATZ.is_file():
         raise FileNotFoundError(
             f"Datensatz nicht gefunden: {DATENSATZ}"
@@ -222,90 +285,98 @@ def main():
 
     if "Reports" not in df.columns:
         raise ValueError(
-            "Die erforderliche Spalte 'Reports' fehlt."
+            "Die Spalte 'Reports' fehlt."
         )
 
     print(f"Urspruengliche Beschwerden: {len(df)}")
 
-    # -------------------------------------
     # 2. Duplikate bereinigen
-    # -------------------------------------
-
     df["reports_normalized"] = (
-        df["Reports"]
-        .str.strip()
-        .str.lower()
+        df["Reports"].str.strip().str.lower()
     )
 
     df = df.drop_duplicates(
         subset="reports_normalized"
     ).copy()
 
-    print(
-        f"Beschwerden nach Duplikatbereinigung: {len(df)}"
-    )
+    print(f"Eindeutige Beschwerden: {len(df)}")
 
-    # -------------------------------------
-    # 3. Preprocessing-Variante C
-    # -------------------------------------
-
+    # 3. Alle drei Varianten erstellen
     nlp = spacy.load("en_core_web_sm")
 
-    docs = nlp.pipe(
-        df["Reports"].tolist(),
-        batch_size=100
+    docs = list(
+        nlp.pipe(
+            df["Reports"].tolist(),
+            batch_size=100
+        )
     )
 
-    variante_c = [
-        preprocess_variante_c(doc)
-        for doc in docs
+    varianten = [
+        (
+            "A - MIT STOPWORD-FILTER",
+            [preprocess(doc) for doc in docs],
+            THEMENANZAHLEN_AB,
+        ),
+        (
+            "B - OHNE STOPWORD-FILTER",
+            [preprocess_ohne_stopwoerter(doc) for doc in docs],
+            THEMENANZAHLEN_AB,
+        ),
+        (
+            "C - ERWEITERTER STOPWORD-FILTER",
+            [preprocess_variante_c(doc) for doc in docs],
+            THEMENANZAHLEN_C,
+        ),
     ]
 
-    leere_texte = sum(
-        not text.strip()
-        for text in variante_c
-    )
+    alle_ergebnisse = []
 
-    print(
-        f"Leere Texte nach Preprocessing C: {leere_texte}"
-    )
-
-    if leere_texte > 0:
-        raise ValueError(
-            "Preprocessing C hat leere Texte erzeugt. "
-            "Bitte die Vorverarbeitung ueberpruefen."
+    # 4. Varianten systematisch auswerten
+    for name, texte, themenanzahlen in varianten:
+        leere_texte = sum(
+            not text.strip()
+            for text in texte
         )
 
-    # -------------------------------------
-    # 4. Modelle trainieren und bewerten
-    # -------------------------------------
+        print(f"\nLeere Texte ({name}): {leere_texte}")
 
-    alle_ergebnisse = variante_auswerten(
-        "C - ERWEITERTER STOPWORD-FILTER",
-        variante_c
-    )
+        if leere_texte > 0:
+            raise ValueError(
+                f"Leere Texte in Variante {name} gefunden."
+            )
 
-    # -------------------------------------
+        ergebnisse = variante_auswerten(
+            name,
+            texte,
+            themenanzahlen
+        )
+
+        alle_ergebnisse.extend(ergebnisse)
+
     # 5. Ergebnisse zusammenfassen
-    # -------------------------------------
-
     ergebnis_df = pd.DataFrame(
         alle_ergebnisse
     )
 
     print("\nGESAMTERGEBNIS")
-    print("=" * 60)
+    print("=" * 65)
+    print(ergebnis_df.to_string(index=False))
 
     print(
-        ergebnis_df.to_string(
-            index=False
-        )
+        f"\nAnzahl Modellkonfigurationen: {len(ergebnis_df)}"
     )
 
-    # -------------------------------------
-    # 6. Ergebnisse als CSV speichern
-    # -------------------------------------
+    if len(ergebnis_df) != 36:
+        raise ValueError(
+            "Es wurden nicht alle 36 Modelle ausgewertet."
+        )
 
+    # 6. Reproduzierbarkeit kontrollieren
+    gespeicherte_ergebnisse_pruefen(
+        ergebnis_df
+    )
+
+    # 7. Ergebnisse speichern
     ERGEBNISORDNER.mkdir(
         parents=True,
         exist_ok=True
@@ -317,7 +388,7 @@ def main():
     )
 
     print(
-        f"\nErgebnisse gespeichert: {AUSGABEDATEI}"
+        f"\nGesamtergebnisse gespeichert: {AUSGABEDATEI}"
     )
 
 
