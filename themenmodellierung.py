@@ -1,11 +1,20 @@
 
-"""Erste Themenmodellierung mit LDA und NMF.
+"""Themenmodellierung mit LDA und NMF.
 
-IU Data Analysis
-LDA verwendet Bag-of-Words.
-NMF verwendet TF-IDF.
+IU Data Analysis - Projektphase 2
 
-Zunaechst werden 5 Themen mit Preprocessing-Variante A getestet.
+Vergleich der Themenmodellierungsverfahren:
+- LDA mit Bag-of-Words
+- NMF mit TF-IDF
+- Preprocessing-Variante A
+- 7 Themen
+- Reproduzierbare Ergebnisse durch random_state = 42
+
+Die wichtigsten Themenwoerter und beispielhafte
+Originalbeschwerden werden zur Interpretation ausgegeben.
+
+NMF mit TF-IDF ist die ausgewaehlte Modellkonfiguration.
+LDA dient weiterhin als Vergleichsverfahren.
 """
 
 import pandas as pd
@@ -20,8 +29,8 @@ from sklearn.feature_extraction.text import (
 from preprocessing import DATENSATZ, preprocess
 
 
-# Erste Testkonfiguration
-ANZAHL_THEMEN = 6
+# Ausgewaehlte Themenanzahl fuer die abschliessende Analyse
+ANZAHL_THEMEN = 7
 ANZAHL_TOP_WOERTER = 10
 RANDOM_STATE = 42
 
@@ -103,7 +112,7 @@ def main():
 
     texte = [preprocess(doc) for doc in docs]
 
-    # Gleiche Vokabular-Einstellungen wie zuvor
+    # Einheitliche Vokabular-Einstellungen
     einstellungen = {
         "tokenizer": str.split,
         "token_pattern": None,

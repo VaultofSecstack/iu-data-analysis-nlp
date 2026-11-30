@@ -1,8 +1,16 @@
 
-"""Qualitative und quantitative Pruefung von NMF-Themen.
+"""Qualitative und quantitative Bewertung der NMF-Themen.
 
-Vergleicht NMF mit 6 und 7 Themen anhand der Themenverteilung
-und reproduzierbar gezogener Stichproben aus den Beschwerden.
+IU Data Analysis - Projektphase 2
+
+Ausgewaehlte Modellkonfiguration:
+- Preprocessing-Variante A
+- TF-IDF-Vektorisierung
+- NMF mit 7 Themen
+- random_state = 42
+
+Untersucht werden die Themenverteilung sowie reproduzierbar
+gezogene Stichproben aus den Originalbeschwerden.
 """
 
 import numpy as np
@@ -11,12 +19,12 @@ import spacy
 
 from sklearn.decomposition import NMF
 from sklearn.feature_extraction.text import TfidfVectorizer
-from preprocessing_variante_c import preprocess_variante_c
 
 from preprocessing import DATENSATZ, preprocess
 
 
-THEMENANZAHLEN = [6, 7]
+# Ausgewaehlte Modellkonfiguration
+THEMENANZAHLEN = [7]
 RANDOM_STATE = 42
 STICHPROBEN_PRO_THEMA = 2
 
@@ -56,7 +64,7 @@ def modell_auswerten(k, matrix, vectorizer, originaltexte):
 
     vokabular = vectorizer.get_feature_names_out()
 
-    # Fester Zufallszustand fuer reproduzierbare Stichproben.
+    # Fester Zufallszustand fuer reproduzierbare Stichproben
     zufall = np.random.default_rng(RANDOM_STATE + k)
 
     for thema in range(k):
@@ -84,7 +92,7 @@ def modell_auswerten(k, matrix, vectorizer, originaltexte):
             continue
 
         # Zufaellige Dokumente aus den diesem Thema
-        # hauptsaechlich zugeordneten Beschwerden ziehen.
+        # hauptsaechlich zugeordneten Beschwerden ziehen
         beispiele = zufall.choice(
             indizes,
             size=min(STICHPROBEN_PRO_THEMA, anzahl),
@@ -98,8 +106,9 @@ def modell_auswerten(k, matrix, vectorizer, originaltexte):
                 originaltexte[int(index)].split()
             )
 
-            # Ausgabe begrenzen, Original bleibt unveraendert.
+            # Ausgabe begrenzen, Original bleibt unveraendert
             auszug = text[:300]
+
             if len(text) > 300:
                 auszug += "..."
 
@@ -107,10 +116,13 @@ def modell_auswerten(k, matrix, vectorizer, originaltexte):
 
 
 def main():
+    # Datensatz laden und Duplikate entfernen
     df = pd.read_csv(DATENSATZ)
 
     df["reports_normalized"] = (
-        df["Reports"].str.strip().str.lower()
+        df["Reports"]
+        .str.strip()
+        .str.lower()
     )
 
     df = df.drop_duplicates(
@@ -121,6 +133,7 @@ def main():
 
     print(f"Beschwerden nach Bereinigung: {len(df)}")
 
+    # Preprocessing-Variante A
     nlp = spacy.load("en_core_web_sm")
 
     docs = nlp.pipe(
@@ -129,11 +142,11 @@ def main():
     )
 
     texte = [
-    preprocess_variante_c(doc)
-    for doc in docs
+        preprocess(doc)
+        for doc in docs
     ]
 
-    # Identische Einstellungen wie in der bisherigen Analyse.
+    # Identische Einstellungen wie in der bisherigen Analyse
     vectorizer = TfidfVectorizer(
         tokenizer=str.split,
         token_pattern=None,
